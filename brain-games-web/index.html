@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brain Games</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg:        #0d0f14;
+      --bg-panel:  #131720;
+      --bg-input:  #1a1f2e;
+      --border:    #1e2640;
+      --green:     #39ff9e;
+      --green-dim: #1a6645;
+      --cyan:      #00d4ff;
+      --red:       #ff3f5b;
+      --yellow:    #f5c842;
+      --muted:     #4a5568;
+      --text:      #c8d0e0;
+      --prompt:    #39ff9e;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    /* ── SCANLINES overlay ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 3px,
+        rgba(0,0,0,0.08) 3px,
+        rgba(0,0,0,0.08) 4px
+      );
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ── WRAPPER ── */
+    #app {
+      max-width: 860px;
+      margin: 0 auto;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 24px 16px;
+    }
+
+    /* ── HEADER BAR ── */
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dots {
+      display: flex;
+      gap: 7px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .dot.r { background: #ff5f57; }
+    .dot.y { background: #ffbd2e; }
+    .dot.g { background: #28c941; }
+
+    .header-title {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 13px;
+      color: var(--muted);
+      margin-left: 8px;
+      letter-spacing: 0.05em;
+    }
+
+    .header-version {
+      margin-left: auto;
+      font-size: 11px;
+      color: var(--green-dim);
+      letter-spacing: 0.08em;
+    }
+
+    /* ── MENU SCREEN ── */
+    #menu-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .menu-hero {
+      margin-bottom: 36px;
+    }
+
+    .menu-hero .ascii {
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 13px;
+      color: var(--green);
+      white-space: pre;
+      line-height: 1.25;
+      text-shadow: 0 0 12px rgba(57,255,158,0.4);
+      animation: flicker 6s ease-in-out infinite;
+    }
+
+    @keyframes flicker {
+      0%, 95%, 100% { opacity: 1; }
+      96% { opacity: 0.85; }
+      97% { opacity: 1; }
+      98% { opacity: 0.9; }
+    }
+
+    .menu-subtitle {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── GAME CARDS ── */
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+      gap: 12px;
+    }
+
+    .game-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--green-dim);
+      padding: 16px 20px;
+      cursor: pointer;
+      transition: border-color 0.18s, background 0.18s, transform 0.12s;
+      user-select: none;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .game-card::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(57,255,158,0.04), transparent 60%);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .game-card:hover {
+      border-color: var(--green);
+      border-left-color: var(--green);
+      background: #161c28;
+      transform: translateY(-1px);
+    }
+
+    .game-card:hover::after {
+      opacity: 1;
+    }
+
+    .game-card:active {
+      transform: translateY(0);
+    }
+
+    .card-id {
+      font-size: 10px;
+      color: var(--green-dim);
+      letter-spacing: 0.12em;
+      margin-bottom: 4px;
+    }
+
+    .card-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+
+    .card-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .card-cmd {
+      margin-top: 10px;
+      font-size: 11px;
+      color: var(--green-dim);
+    }
+
+    .card-cmd span {
+      color: var(--green);
+    }
+
+    /* ── TERMINAL SCREEN ── */
+    #game-screen {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+    }
+
+    #game-screen.active {
+      display: flex;
+    }
+
+    .terminal-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+
+    .terminal-title {
+      font-size: 13px;
+      color: var(--cyan);
+      letter-spacing: 0.06em;
+    }
+
+    #btn-back {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      padding: 4px 12px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+      letter-spacing: 0.04em;
+    }
+
+    #btn-back:hover {
+      border-color: var(--red);
+      color: var(--red);
+    }
+
+    /* ── OUTPUT LOG ── */
+    #output {
+      flex: 1;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      padding: 18px 20px;
+      overflow-y: auto;
+      min-height: 340px;
+      max-height: 460px;
+      font-size: 13.5px;
+      scroll-behavior: smooth;
+    }
+
+    .line {
+      margin-bottom: 3px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .line.system  { color: var(--muted); }
+    .line.welcome { color: var(--green); }
+    .line.info    { color: var(--cyan); }
+    .line.question {
+      color: var(--yellow);
+      margin-top: 8px;
+    }
+    .line.user-in {
+      color: var(--text);
+    }
+    .line.correct {
+      color: var(--green);
+      text-shadow: 0 0 8px rgba(57,255,158,0.35);
+    }
+    .line.wrong   { color: var(--red); }
+    .line.win     {
+      color: var(--green);
+      font-weight: 700;
+      text-shadow: 0 0 14px rgba(57,255,158,0.5);
+    }
+    .line.prompt-line { color: var(--muted); margin-top: 6px; }
+
+    /* ── INPUT ROW ── */
+    .input-row {
+      display: flex;
+      align-items: center;
+      margin-top: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      padding: 10px 16px;
+      transition: border-color 0.15s;
+    }
+
+    .input-row:focus-within {
+      border-color: var(--green-dim);
+    }
+
+    .prompt-sign {
+      color: var(--prompt);
+      margin-right: 10px;
+      font-size: 14px;
+      flex-shrink: 0;
+      animation: blink 1.2s step-start infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0; }
+    }
+
+    #user-input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      caret-color: var(--green);
+    }
+
+    #user-input::placeholder {
+      color: var(--muted);
+    }
+
+    #btn-send {
+      background: none;
+      border: 1px solid var(--green-dim);
+      color: var(--green);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      padding: 4px 14px;
+      cursor: pointer;
+      margin-left: 12px;
+      transition: background 0.15s, border-color 0.15s;
+      letter-spacing: 0.05em;
+    }
+
+    #btn-send:hover {
+      background: rgba(57,255,158,0.1);
+      border-color: var(--green);
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* ── SCROLLBAR ── */
+    #output::-webkit-scrollbar { width: 6px; }
+    #output::-webkit-scrollbar-track { background: var(--bg); }
+    #output::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    #output::-webkit-scrollbar-thumb:hover { background: var(--green-dim); }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 520px) {
+      .menu-hero .ascii { font-size: 9px; }
+      .games-grid { grid-template-columns: 1fr; }
+      #output { min-height: 260px; max-height: 360px; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ── HEADER ── -->
+  <header>
+    <div class="dots">
+      <div class="dot r"></div>
+      <div class="dot y"></div>
+      <div class="dot g"></div>
+    </div>
+    <span class="header-title">brain-games — terminal v0.0.2</span>
+    <span class="header-version">[JS / ESM]</span>
+  </header>
+
+  <!-- ── MENU ── -->
+  <section id="menu-screen">
+    <div class="menu-hero">
+      <pre class="ascii">
+  ██████╗ ██████╗  █████╗ ██╗███╗   ██╗
+  ██╔══██╗██╔══██╗██╔══██╗██║████╗  ██║
+  ██████╔╝██████╔╝███████║██║██╔██╗ ██║
+  ██╔══██╗██╔══██╗██╔══██║██║██║╚██╗██║
+  ██████╔╝██║  ██║██║  ██║██║██║ ╚████║
+  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝  GAMES</pre>
+      <p class="menu-subtitle">// Выберите игру для запуска</p>
+    </div>
+
+    <div class="games-grid">
+
+      <div class="game-card" data-game="even">
+        <div class="card-id">01 / BRAIN-EVEN</div>
+        <div class="card-name">Чётное число?</div>
+        <div class="card-desc">Определи, является ли данное число чётным. Ответь «yes» или «no».</div>
+        <div class="card-cmd">$ <span>brain-even</span></div>
+      </div>
+
+      <div class="game-card" data-game="prime">
+        <div class="card-id">02 / BRAIN-PRIME</div>
+        <div class="card-name">Простое число?</div>
+        <div class="card-desc">Определи, является ли данное число простым. Ответь «yes» или «no».</div>
+        <div class="card-cmd">$ <span>brain-prime</span></div>
+      </div>
+
+      <div class="game-card" data-game="gdc">
+        <div class="card-id">03 / BRAIN-GDC</div>
+        <div class="card-name">НОД</div>
+        <div class="card-desc">Найди наибольший общий делитель двух чисел.</div>
+        <div class="card-cmd">$ <span>brain-gdc</span></div>
+      </div>
+
+      <div class="game-card" data-game="calc">
+        <div class="card-id">04 / BRAIN-CALC</div>
+        <div class="card-name">Калькулятор</div>
+        <div class="card-desc">Вычисли результат арифметического выражения (+, −, ×).</div>
+        <div class="card-cmd">$ <span>brain-calc</span></div>
+      </div>
+
+      <div class="game-card" data-game="progression">
+        <div class="card-id">05 / BRAIN-PROGRESSION</div>
+        <div class="card-name">Прогрессия</div>
+        <div class="card-desc">Найди пропущенное число (..) в числовой последовательности.</div>
+        <div class="card-cmd">$ <span>brain-progression</span></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ── GAME TERMINAL ── -->
+  <section id="game-screen">
+    <div class="terminal-bar">
+      <span class="terminal-title" id="terminal-title">// brain-even</span>
+      <button id="btn-back">← Назад</button>
+    </div>
+
+    <div id="output"></div>
+
+    <div class="input-row">
+      <span class="prompt-sign">▶</span>
+      <input id="user-input" type="text" placeholder="введите ответ…" autocomplete="off" spellcheck="false" />
+      <button id="btn-send">ENTER</button>
+    </div>
+  </section>
+
+  <footer>
+    <span>Brain Games · Hexlet JS Project</span>
+    <span>3 раунда на игру</span>
+  </footer>
+
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//   УТИЛИТЫ (портировано из src/getRandomNum.js)
+// ═══════════════════════════════════════════════════════════════
+
+const getRandomNum = (min = 1, max = 99) =>
+  Math.round(Math.random() * (max - min)) + min;
+
+// ═══════════════════════════════════════════════════════════════
+//   ИГРОВАЯ ЛОГИКА (портировано из src/games/*.js)
+// ═══════════════════════════════════════════════════════════════
+
+// --- even.js ---
+const isEven = (num) => num % 2 === 0;
+
+const gameEven = {
+  name: 'brain-even',
+  description: 'Answer "yes" if the number is even, otherwise answer "no".',
+  getQuestionAndAnswer() {
+    const question = getRandomNum();
+    const answer = isEven(question) ? 'yes' : 'no';
+    return [question, answer];
+  },
+};
+
+// --- prime.js ---
+const isPrime = (number) => {
+  if (number < 2) return false;
+  for (let i = 2; i <= number / 2; i += 1) {
+    if (number % i === 0) return false;
+  }
+  return true;
+};
+
+const gamePrime = {
+  name: 'brain-prime',
+  description: 'Answer "yes" if given number is prime. Otherwise answer "no".',
+  getQuestionAndAnswer() {
+    const question = getRandomNum();
+    const answer = isPrime(question) ? 'yes' : 'no';
+    return [question, answer];
+  },
+};
+
+// --- gdc.js ---
+const getGcd = (a, b) => ((a % b) ? getGcd(b, a % b) : Math.abs(b));
+
+const gameGdc = {
+  name: 'brain-gdc',
+  description: 'Find the greatest common divisor of given numbers.',
+  getQuestionAndAnswer() {
+    const num1 = getRandomNum();
+    const num2 = getRandomNum();
+    const question = `${num1} ${num2}`;
+    const answer = String(getGcd(num1, num2));
+    return [question, answer];
+  },
+};
+
+// --- calc.js ---
+const calculate = (num1, num2, operator) => {
+  switch (operator) {
+    case '+': return num1 + num2;
+    case '-': return num1 - num2;
+    case '*': return num1 * num2;
+    default:  return false;
+  }
+};
+
+const gameCalc = {
+  name: 'brain-calc',
+  description: 'What is the result of the expression?',
+  getQuestionAndAnswer() {
+    const num1 = getRandomNum();
+    const num2 = getRandomNum();
+    const operators = ['+', '-', '*'];
+    const operator = operators[getRandomNum(0, operators.length - 1)];
+    const question = `${num1} ${operator} ${num2}`;
+    const answer = String(calculate(num1, num2, operator));
+    return [question, answer];
+  },
+};
+
+// --- progression.js ---
+const generateQuestion = (start, diff, length, ind) => {
+  const filledArray = Array.apply(0, Array(length)).map(() => start);
+  const arrayWithProgression = filledArray.map((el, index) => {
+    const result = el + diff * index;
+    return index === ind ? '..' : result;
+  }, 1);
+  return arrayWithProgression.join(' ');
+};
+
+const lengthOfProgression = 10;
+
+const gameProgression = {
+  name: 'brain-progression',
+  description: 'What number is missing in the progression?',
+  getQuestionAndAnswer() {
+    const start = getRandomNum();
+    const diff  = getRandomNum();
+    const indexOfHiddenValue = getRandomNum(0, lengthOfProgression - 1);
+    const question = generateQuestion(start, diff, lengthOfProgression, indexOfHiddenValue);
+    const answer   = String(start + diff * indexOfHiddenValue);
+    return [question, answer];
+  },
+};
+
+// ═══════════════════════════════════════════════════════════════
+//   ДВИЖОК ИГРЫ (портировано из src/index.js)
+// ═══════════════════════════════════════════════════════════════
+
+const numOfRounds = 3;
+
+const GAMES = {
+  even:        gameEven,
+  prime:       gamePrime,
+  gdc:         gameGdc,
+  calc:        gameCalc,
+  progression: gameProgression,
+};
+
+// ═══════════════════════════════════════════════════════════════
+//   UI
+// ═══════════════════════════════════════════════════════════════
+
+const menuScreen   = document.getElementById('menu-screen');
+const gameScreen   = document.getElementById('game-screen');
+const output       = document.getElementById('output');
+const userInput    = document.getElementById('user-input');
+const btnSend      = document.getElementById('btn-send');
+const btnBack      = document.getElementById('btn-back');
+const terminalTitle = document.getElementById('terminal-title');
+
+// Состояние сессии
+let state = {
+  phase: 'idle',    // 'name' | 'playing' | 'done'
+  game: null,
+  userName: '',
+  round: 0,
+  question: null,
+  answer: null,
+};
+
+// Вывод строки в терминал
+function print(text, cls = '') {
+  const div = document.createElement('div');
+  div.className = `line ${cls}`;
+  div.textContent = text;
+  output.appendChild(div);
+  output.scrollTop = output.scrollHeight;
+}
+
+// Очистка терминала
+function clearOutput() {
+  output.innerHTML = '';
+}
+
+// Следующий раунд
+function nextRound() {
+  if (state.round >= numOfRounds) {
+    // Победа
+    print('', 'system');
+    print(`Congratulations, ${state.userName}! 🎉`, 'win');
+    print('Все 3 раунда пройдены. Нажмите «Назад» для выбора игры.', 'system');
+    userInput.disabled = true;
+    btnSend.disabled   = true;
+    state.phase = 'done';
+    return;
+  }
+
+  const [q, a] = state.game.getQuestionAndAnswer();
+  state.question = q;
+  state.answer   = a;
+
+  print('', 'system');
+  print(`Question: ${q}`, 'question');
+  print('Your answer:', 'prompt-line');
+}
+
+// Обработка ввода
+function handleInput() {
+  const raw = userInput.value.trim();
+  userInput.value = '';
+
+  if (!raw) return;
+
+  // Показываем что ввёл пользователь
+  print(`▶ ${raw}`, 'user-in');
+
+  if (state.phase === 'name') {
+    state.userName = raw || 'Anonymous';
+    print(`Hello, ${state.userName}!`, 'welcome');
+    print(state.game.description, 'info');
+    state.phase = 'playing';
+    nextRound();
+    return;
+  }
+
+  if (state.phase === 'playing') {
+    if (raw === state.answer) {
+      print('Correct!', 'correct');
+      state.round += 1;
+      nextRound();
+    } else {
+      print(`'${raw}' is wrong answer ;(. Correct answer was '${state.answer}'.`, 'wrong');
+      print(`Let's try again, ${state.userName}!`, 'wrong');
+      print('', 'system');
+      print('Игра завершена. Нажмите «Назад» для нового старта.', 'system');
+      userInput.disabled = true;
+      btnSend.disabled   = true;
+      state.phase = 'done';
+    }
+  }
+}
+
+// Запуск игры
+function startGame(gameKey) {
+  const game = GAMES[gameKey];
+  if (!game) return;
+
+  state = {
+    phase: 'name',
+    game,
+    userName: '',
+    round: 0,
+    question: null,
+    answer: null,
+  };
+
+  terminalTitle.textContent = `// ${game.name}`;
+  clearOutput();
+
+  print('Welcome to the Brain Games!', 'welcome');
+  print('', 'system');
+  print('May I have your name?', 'prompt-line');
+
+  userInput.disabled = false;
+  btnSend.disabled   = false;
+
+  menuScreen.style.display = 'none';
+  gameScreen.classList.add('active');
+  userInput.focus();
+}
+
+// Возврат в меню
+function goBack() {
+  gameScreen.classList.remove('active');
+  menuScreen.style.display = '';
+  userInput.disabled = false;
+  btnSend.disabled   = false;
+  clearOutput();
+  state.phase = 'idle';
+}
+
+// ── СОБЫТИЯ ──────────────────────────────────────────────────
+
+document.querySelectorAll('.game-card').forEach(card => {
+  card.addEventListener('click', () => startGame(card.dataset.game));
+});
+
+btnBack.addEventListener('click', goBack);
+
+btnSend.addEventListener('click', handleInput);
+
+userInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') handleInput();
+});
+</script>
+</body>
+</html>
